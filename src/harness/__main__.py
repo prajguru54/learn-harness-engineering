@@ -1,0 +1,53 @@
+"""
+CLI entry point.
+
+    uv run python -m harness "task"     one-shot (a session with a single turn)
+    uv run python -m harness            interactive REPL
+"""
+
+import argparse
+import sys
+
+from harness.client import build_client
+from harness.model import AnthropicModel
+from harness.repl import repl, run_one_turn
+from harness.session import Session
+from harness.toy_tools import TOOL_SCHEMAS, run_tool
+from harness.trace import Tracer
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="harness")
+    parser.add_argument("task", nargs="?", help="run this one task and exit")
+    parser.add_argument(
+        "--max-turns",
+        type=int,
+        default=10,
+        help="max model calls per user turn (default 10)",
+    )
+    args = parser.parse_args()
+
+    try:
+        client = build_client()
+    except RuntimeError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        sys.exit(1)
+
+    tracer = Tracer()
+    session = Session(
+        AnthropicModel(client),
+        TOOL_SCHEMAS,
+        run_tool,
+        tracer=tracer,
+        max_calls=args.max_turns,
+    )
+    print(f"[trace: {tracer.path}]")
+
+    if args.task:
+        run_one_turn(session, args.task)
+    else:
+        repl(session)
+
+
+if __name__ == "__main__":
+    main()

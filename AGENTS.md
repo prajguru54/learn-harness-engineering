@@ -57,6 +57,20 @@ For every phase and sub-phase, before building it, state:
 After building it: show it running, give a "read these files in this order" guide, and ask 2–3
 knowledge-check questions.
 
+## Implementation Status Tracking
+
+[`docs/implementation_status.md`](docs/implementation_status.md) tracks progress against the plan.
+Update it every time a sub-phase starts, changes or finishes, in the same reply as the code.
+
+- Status per phase and sub-phase: 🟢 completed, 🟡 work in progress, 🟠 yet to start (amber).
+  A phase is 🟢 only when all its sub-phases are 🟢. Set a sub-phase to 🟡 when you begin it.
+- For every built (🟢 or 🟡) sub-phase, write **What**, **How** and **Why** in the same style as the
+  Phase 1 explanation: what was built (files, functions), how it works at runtime, why it was
+  designed that way. Include design choices, known gaps and open items.
+- Not-yet-built sub-phases keep only their goal from PLAN.md.
+- Update the overview table, the "Last updated" date, and the link to the phase notes file.
+- Keep it factual: record what was actually run and verified, and say so when something was not.
+
 ## Commit Message Suggestions
 
 After you change files, end your reply with a suggested commit message. Do not stage or commit
