@@ -57,6 +57,18 @@ For every phase and sub-phase, before building it, state:
 After building it: show it running, give a "read these files in this order" guide, and ask 2–3
 knowledge-check questions.
 
+Also give a **"How to verify yourself"** section in the reply, taken from the phase's "How to verify"
+block in PLAN.md: exact copy-pasteable commands for run, expected output, offline tests, and each
+"break it" / interrupt / edge check, with what to look for. Do not substitute your own pasted
+output for this. Say plainly which checks you could not run yourself (for example interactive
+Ctrl-C), so the developer knows to run them. Mirror the same section in `docs/phases/NN-*.md`.
+
+**Format of that section: never a table.** The developer copies the commands straight from the
+terminal, and table borders and headers get copied with them. Use one numbered step per check:
+a bold title line, then each command in its own fenced ```bash block containing only the command
+(no `$` prompt, no comments, no table characters), then a plain "Expect:" line below the block.
+For REPL steps, put the typed lines in the block one per line and say they are typed inside the REPL.
+
 ## Implementation Status Tracking
 
 [`docs/implementation_status.md`](docs/implementation_status.md) tracks progress against the plan.

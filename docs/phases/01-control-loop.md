@@ -1,5 +1,72 @@
 # Phase 1: control loop and conversation
 
+## How to verify yourself
+Run from the repo root. `ELITEA_PAT` must be in `.env` or exported.
+
+**1. Offline tests (no network)**
+```bash
+uv run pytest -v
+```
+Expect: 11 passed.
+
+**2. One-shot tool loop**
+```bash
+uv run python -m harness "what is 17*23 and what time is it?"
+```
+Expect: streamed answer with 391 and the current time; footer says `2 model call(s)`.
+
+**3. Trace of that run**
+```bash
+cat traces/$(ls -t traces | head -1) | python -m json.tool --json-lines
+```
+Expect: first record has `stop_reason: tool_use` and `tool_results`; last has `end_turn`; both have `usage` and `latency_ms`.
+
+**4. Conversation (follow-up uses earlier context)**
+```bash
+uv run python -m harness
+```
+Then type inside the REPL, one line at a time:
+```
+what is 17*23?
+now multiply that by 2
+```
+Expect: the second answer is 782.
+
+**5. `/clear` forgets history** (same REPL as step 4)
+```
+/clear
+now multiply that by 2
+```
+Expect: the model asks what "that" refers to.
+
+**6. Ctrl-C interrupt** (same REPL)
+```
+count slowly from 1 to 200, one number per line
+```
+Press Ctrl-C while it streams, then type:
+```
+what did I just ask you?
+```
+Expect: `[interrupted: turn discarded, session kept]`, then the model knows your earlier questions but not the interrupted one.
+
+**7. Call cap**
+```bash
+uv run python -m harness --max-turns 1 "what is 17*23 and what time is it?"
+```
+Expect: `[stopped: model-call limit reached ...]`, no hang or crash.
+
+**8. Missing PAT**
+```bash
+ELITEA_PAT= uv run python -m harness "hi"
+```
+Expect: clear error, exit code 1, no secret printed.
+
+**9. Exit**
+Type `/exit` (or press Ctrl-D) in the REPL. Expect: clean exit.
+
+Not run interactively by the assistant: check 6 (needs a real terminal). The rollback logic behind
+it is covered offline by `test_interrupt_discards_turn_but_keeps_session`.
+
 ## Read in this order
 1. `src/harness/loop.py` — one user turn; the whole idea is here.
 2. `src/harness/session.py` — owns `messages` across turns; rolls back interrupted turns.
