@@ -64,5 +64,5 @@ unless the user asks.
 
 - Format: `type(scope): short summary` (types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`),
   imperative, about 72 characters or fewer. Optional short bullet body for what and why.
-- Suggest separate commits for unrelated changes. Name files left out.
+- See if the previously suggested files are committed or not, if not then produce the final commit to includee those changes as well.
 - Skip when you only answered a question or changed no files.
