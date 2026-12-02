@@ -151,8 +151,7 @@ def test_trace_has_one_record_per_model_call(tmp_path):
         [tools_reply(tool_call("t1", "clock")), text("done")], tracer=tracer
     )
     session.send("time?")
-    lines = tracer.path.read_text().splitlines()
-    records = [json.loads(line) for line in lines]
+    records = json.loads(tracer.path.read_text())
     assert len(records) == 2
     assert records[0]["stop_reason"] == "tool_use"
     assert records[0]["tool_results"][0]["tool_use_id"] == "t1"
