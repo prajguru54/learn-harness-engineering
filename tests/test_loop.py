@@ -7,7 +7,9 @@ import pytest
 from harness.loop import run_turn
 from harness.model import ModelReply
 from harness.session import Session
-from harness.toy_tools import TOOL_SCHEMAS, run_tool
+from harness.tools.toy import registry
+
+TOOL_SCHEMAS, run_tool = registry.schemas, registry.run
 from harness.trace import Tracer
 
 

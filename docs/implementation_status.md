@@ -4,7 +4,7 @@ Tracks progress against [`PLAN.md`](PLAN.md). Built sub-phases explain **what** 
 
 **Legend:** 🟢 completed · 🟡 work in progress · 🟠 yet to start
 
-**Last updated:** 2026-12-01
+**Last updated:** 2026-12-02
 
 ## Overview
 
@@ -12,7 +12,7 @@ Tracks progress against [`PLAN.md`](PLAN.md). Built sub-phases explain **what** 
 |---|---|---|---|
 | 0 | Setup and connectivity | 🟢 | Probe passes: plain call, tool use, streaming, usage |
 | 1 | Control loop and conversation | 🟢 | 11 offline tests pass; verified against the real model. Awaiting your review and commit |
-| 2 | Tools | 🟠 | |
+| 2 | Tools | 🟡 | 2.1 built (19 offline tests pass, real model verified). 2.2 to 2.5 not started |
 | 3 | Context management | 🟠 | |
 | 4 | Instructions and memory | 🟠 | |
 | 5 | Guardrails | 🟠 | |
@@ -103,15 +103,24 @@ Reading order and check questions: [`phases/01-control-loop.md`](phases/01-contr
 
 ---
 
-## Phase 2: Tools — 🟠
+## Phase 2: Tools — 🟡
+
+Notes and verify steps: [`phases/02-tools.md`](phases/02-tools.md).
 
 | Sub-phase | Goal | Status |
 |---|---|---|
-| 2.1 Registry and decorator | Declare a tool once; derive schema and dispatch | 🟠 |
+| 2.1 Registry and decorator | Declare a tool once; derive schema and dispatch | 🟢 |
 | 2.2 Read-only tools | `list_dir`, `read_file`, `grep` | 🟠 |
 | 2.3 Write tools | `write_file`, `edit_file` | 🟠 |
 | 2.4 Shell tool | `bash` with timeout and output cap | 🟠 |
 | 2.5 Errors as data | Validation errors become `tool_result` errors | 🟠 |
+
+### 2.1 Registry and decorator — 🟢
+- **What:** `tools/registry.py` (`Registry`, `@registry.tool`) and `tools/toy.py` (`calculator`, `clock` moved onto it). `toy_tools.py` was deleted.
+- **How:** the decorator reads the function name, docstring and type hints (`Annotated[str, "..."]` for parameter descriptions) and builds the API schema. `registry.run(name, input)` looks the function up and calls it with `**input`. Unknown names, bad arguments and exceptions all come back as `(text, True)`. `registry.schemas` and `registry.run` plug into `Session` exactly where the old schema list and `run_tool` went, so `loop.py` and `session.py` are untouched.
+- **Why:** one source of truth stops the schema and the code drifting apart. Returning errors as text (listing the real tool names for an unknown one) lets the model fix its own call. A missing docstring or duplicate name fails at import time, not mid-run.
+- **Known gaps:** only `str`/`int`/`float`/`bool` parameters; no type validation of model input (2.5).
+- **Verified:** 19 offline tests pass (11 old, 8 new); a real-model run called both tools in 2 model calls. Not run: the interactive REPL steps.
 
 ## Phase 3: Context management — 🟠
 

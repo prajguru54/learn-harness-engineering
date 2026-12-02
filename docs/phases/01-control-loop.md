@@ -7,7 +7,7 @@ Run from the repo root. `ELITEA_PAT` must be in `.env` or exported.
 ```bash
 uv run pytest -v
 ```
-Expect: 11 passed.
+Expect: all tests pass (11 for Phase 1; more once later phases land).
 
 **2. One-shot tool loop**
 ```bash
@@ -71,7 +71,7 @@ it is covered offline by `test_interrupt_discards_turn_but_keeps_session`.
 1. `src/harness/loop.py` — one user turn; the whole idea is here.
 2. `src/harness/session.py` — owns `messages` across turns; rolls back interrupted turns.
 3. `src/harness/model.py` — the seam between the loop and the SDK (streaming).
-4. `src/harness/toy_tools.py` — tools return `(text, is_error)`, never raise.
+4. `src/harness/tools/toy.py` — (moved in Phase 2.1) tools return `(text, is_error)`, never raise.
 5. `src/harness/trace.py`, `repl.py`, `__main__.py` — plumbing.
 6. `tests/test_loop.py` — each test pins one rule of the protocol.
 

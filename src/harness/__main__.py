@@ -12,7 +12,9 @@ from harness.client import build_client
 from harness.model import AnthropicModel
 from harness.repl import repl, run_one_turn
 from harness.session import Session
-from harness.toy_tools import TOOL_SCHEMAS, run_tool
+# Importing a tool module is what registers its tools (decorators run at import).
+# Every new tool module must be imported here, or the model will never see it.
+from harness.tools.toy import registry
 from harness.trace import Tracer
 
 
@@ -36,8 +38,8 @@ def main() -> None:
     tracer = Tracer()
     session = Session(
         AnthropicModel(client),
-        TOOL_SCHEMAS,
-        run_tool,
+        registry.schemas,
+        registry.run,
         tracer=tracer,
         max_calls=args.max_turns,
     )
