@@ -5,3 +5,6 @@ __pycache__/
 traces/
 workspace/*
 !workspace/.gitkeep
+
+
+docs/codemie/*
