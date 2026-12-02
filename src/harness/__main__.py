@@ -6,6 +6,8 @@ CLI entry point.
 """
 
 import argparse
+import logging
+import os
 import sys
 
 from harness.client import build_client
@@ -16,7 +18,7 @@ from harness.session import Session
 # Every new tool module must be imported here, or the model will never see it.
 from harness.tools import fs, shell, toy
 from harness.tools.registry import Registry
-from harness.trace import Tracer
+from harness.trace import build_tracer
 
 
 registry = Registry.merge(toy.registry, fs.registry, shell.registry)
@@ -32,6 +34,10 @@ def main() -> None:
         help="max model calls per user turn (default 10)",
     )
     args = parser.parse_args()
+    logging.basicConfig(
+        level=os.environ.get("HARNESS_LOG_LEVEL", "WARNING").upper(),
+        format="%(levelname)s: %(message)s",
+    )
 
     try:
         client = build_client()
@@ -39,7 +45,7 @@ def main() -> None:
         print(f"ERROR: {exc}", file=sys.stderr)
         sys.exit(1)
 
-    tracer = Tracer()
+    tracer = build_tracer()
     session = Session(
         AnthropicModel(client),
         registry.schemas,
@@ -47,7 +53,7 @@ def main() -> None:
         tracer=tracer,
         max_calls=args.max_turns,
     )
-    print(f"[trace: {tracer.path}]")
+    print(f"[trace: {tracer.path or 'off'}]")
 
     if args.task:
         run_one_turn(session, args.task)

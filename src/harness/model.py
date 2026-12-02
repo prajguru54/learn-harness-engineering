@@ -28,6 +28,9 @@ class ModelReply:
     content: list[dict[str, Any]]
     stop_reason: str | None
     usage: dict[str, int] = field(default_factory=dict)
+    # Raw material for the debug tracer. None for scripted test models.
+    request: dict[str, Any] | None = None  # exact kwargs given to the SDK
+    raw: dict[str, Any] | None = None  # the SDK's final message, model_dump()
 
 
 class Model(Protocol):
@@ -60,13 +63,14 @@ class AnthropicModel:
         tools: list[dict[str, Any]],
         on_text: Callable[[str], None],
     ) -> ModelReply:
-        with self.client.messages.stream(
-            model=self.model,
-            max_tokens=self.max_tokens,
-            system=self.system,
-            tools=tools,
-            messages=messages,
-        ) as stream:
+        request = {
+            "model": self.model,
+            "max_tokens": self.max_tokens,
+            "system": self.system,
+            "tools": tools,
+            "messages": messages,
+        }
+        with self.client.messages.stream(**request) as stream:
             # Text is forwarded as it arrives; tool_use blocks are only
             # complete in the final message, which the SDK assembles for us.
             for chunk in stream.text_stream:
@@ -80,6 +84,8 @@ class AnthropicModel:
                 "input_tokens": final.usage.input_tokens,
                 "output_tokens": final.usage.output_tokens,
             },
+            request=request,
+            raw=final.model_dump(mode="json"),
         )
 
 

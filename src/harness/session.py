@@ -19,7 +19,7 @@ class Session:
         model: Model,
         tools: list[dict[str, Any]],
         run_tool: ToolRunner,
-        tracer: Tracer | NullTracer | None = None,
+        tracer: Tracer | None = None,
         max_calls: int = 10,
     ) -> None:
         self.model = model

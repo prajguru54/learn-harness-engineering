@@ -10,7 +10,7 @@ from harness.session import Session
 from harness.tools.toy import registry
 
 TOOL_SCHEMAS, run_tool = registry.schemas, registry.run
-from harness.trace import Tracer
+from harness.trace import InfoTracer
 
 
 class FakeModel:
@@ -146,17 +146,20 @@ def test_interrupt_discards_turn_but_keeps_session():
 
 
 def test_trace_has_one_record_per_model_call(tmp_path):
-    tracer = Tracer(tmp_path)
+    tracer = InfoTracer(tmp_path)
     session, _ = make_session(
         [tools_reply(tool_call("t1", "clock")), text("done")], tracer=tracer
     )
     session.send("time?")
-    records = json.loads(tracer.path.read_text())
-    assert len(records) == 2
-    assert records[0]["stop_reason"] == "tool_use"
-    assert records[0]["tool_results"][0]["tool_use_id"] == "t1"
-    assert records[1]["usage"]["output_tokens"] == 2
-    assert "latency_ms" in records[0]
+    lines = [json.loads(line) for line in tracer.path.read_text().splitlines()]
+    calls = [r for r in lines if r["event"] == "model_call"]
+    assert lines[0]["event"] == "run_start"
+    assert len(calls) == 2
+    assert calls[0]["response"]["stop_reason"] == "tool_use"
+    assert calls[1]["request"]["messages_total"] == 3
+    assert calls[1]["request"]["messages_tail"][-1]["content"][0]["tool_use_id"] == "t1"
+    assert calls[1]["response"]["usage"]["output_tokens"] == 2
+    assert any(r["event"] == "tool_exec" and r["name"] == "clock" for r in lines)
 
 
 def test_run_turn_with_zero_calls_does_not_hang():

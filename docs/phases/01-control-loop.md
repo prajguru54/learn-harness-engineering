@@ -17,9 +17,9 @@ Expect: streamed answer with 391 and the current time; footer says `2 model call
 
 **3. Trace of that run**
 ```bash
-cat traces/$(ls -t traces | head -1) | python -m json.tool --json-lines
+cat $(ls -t traces/info/*.jsonl | head -1) | python -m json.tool --json-lines
 ```
-Expect: first record has `stop_reason: tool_use` and `tool_results`; last has `end_turn`; both have `usage` and `latency_ms`.
+Expect: a `run_start` line, then `model_call` lines: the first `response.stop_reason` is `tool_use`, the last is `end_turn`; each has `usage` and `latency_ms`, with a `tool_exec` line after each tool run.
 
 **4. Conversation (follow-up uses earlier context)**
 ```bash

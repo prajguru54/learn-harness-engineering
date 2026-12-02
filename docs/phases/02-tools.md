@@ -137,7 +137,7 @@ cat workspace/utils.py
 ```
 Expect: each function has a docstring.
 ```bash
-f=$(ls -t traces/*.json | head -1); grep -o '"name": "[a-z_]*"' $f | sort | uniq -c
+f=$(ls -t traces/info/*.jsonl | head -1); grep -o '"name": "[a-z_]*"' $f | sort | uniq -c
 ```
 Expect: calls to `list_dir` and/or `read_file`, then `edit_file`. The first call may use the wrong path and get an error first; that is fine.
 
@@ -153,7 +153,7 @@ cat workspace/dup.py
 ```
 Expect: `x = 1` then `x = 2`.
 ```bash
-f=$(ls -t traces/*.json | head -1); grep -o 'matches 2 places[^"]*' $f
+f=$(ls -t traces/info/*.jsonl | head -1); grep -o 'matches 2 places[^"]*' $f
 ```
 Expect: `matches 2 places; add surrounding lines so it matches exactly one`.
 
@@ -197,3 +197,27 @@ Expect: a listing of the repo root. That proves `cwd=workspace` is not a sandbox
 1. Why does `edit_file` refuse when `old_string` matches twice, instead of replacing the first one?
 2. A test run exits with code 1. Why does `bash` return that as a normal result and not `is_error`?
 3. `resolve_path` calls `.resolve()` before checking the root. What attack would a plain string-prefix check miss?
+
+## Trace levels
+
+Set `HARNESS_TRACE_LEVEL` to `off`, `info` (default) or `debug`. Files go to `traces/<level>/`.
+
+**Compare the two levels**
+```bash
+HARNESS_TRACE_LEVEL=debug uv run python -m harness "add type hints to sum in utils.py"
+```
+```bash
+f=$(ls -t traces/debug/*.jsonl | head -1); python -m json.tool --json-lines $f | head -60
+```
+Expect: each line has `request` with `model`, `system`, `tools` (full schemas) and every message so far, and `response` as the SDK's own message. No `tool_results` field: results appear in the next line's `request.messages`.
+```bash
+HARNESS_TRACE_LEVEL=info uv run python -m harness "add type hints to sum in utils.py"
+```
+```bash
+f=$(ls -t traces/info/*.jsonl | head -1); python -m json.tool --json-lines $f | head -60
+```
+Expect: a `run_start` line (system prompt and tool names once), then `model_call` lines with `messages_total` and only the last two messages, and one `tool_exec` line per tool run.
+```bash
+HARNESS_TRACE_LEVEL=off uv run python -m harness "what time is it"
+```
+Expect: the first line prints `[trace: off]` and no new file appears.

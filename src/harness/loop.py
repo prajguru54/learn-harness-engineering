@@ -41,7 +41,7 @@ def run_turn(
     tools: list[dict[str, Any]],
     run_tool: ToolRunner,
     on_text: Callable[[str], None] = lambda _: None,
-    tracer: Tracer | NullTracer | None = None,
+    tracer: Tracer | None = None,
     max_calls: int = 10,
     turn_index: int = 0,
 ) -> TurnResult:
@@ -59,22 +59,15 @@ def run_turn(
         in_tok += reply.usage.get("input_tokens", 0)
         out_tok += reply.usage.get("output_tokens", 0)
 
-        record: dict[str, Any] = {
-            "turn": turn_index,
-            "call": call_no,
-            "request": {"messages": len(messages), "tools": [t["name"] for t in tools]},
-            "stop_reason": reply.stop_reason,
-            "content": reply.content,
-            "usage": reply.usage,
-            "latency_ms": latency_ms,
-        }
+        # Log now, before the history grows: the request is what the model just saw.
+        request = reply.request or {"tools": tools, "messages": messages}
+        tracer.record_call(turn_index, call_no, request, reply, latency_ms)
         text = _text_of(reply)
 
         if reply.stop_reason == "tool_use":
             messages.append({"role": "assistant", "content": reply.content})
             at_cap = call_no == max_calls
-            record["tool_results"] = _run_tools(reply, run_tool, messages, skip=at_cap)
-            tracer.write(record)
+            _run_tools(reply, run_tool, messages, at_cap, tracer, turn_index, call_no)
             if at_cap:
                 return TurnResult(text, "max_calls", call_no, in_tok, out_tok)
             continue
@@ -85,7 +78,6 @@ def run_turn(
         messages.append(
             {"role": "assistant", "content": keep or [{"type": "text", "text": "(no output)"}]}
         )
-        tracer.write(record)
         stop = reply.stop_reason or "unknown"
         if stop != "end_turn":
             stop = stop if stop == "max_tokens" else f"unexpected:{stop}"
@@ -100,7 +92,10 @@ def _run_tools(
     run_tool: ToolRunner,
     messages: list[dict[str, Any]],
     skip: bool,
-) -> list[dict[str, Any]]:
+    tracer: Tracer,
+    turn: int,
+    call: int,
+) -> None:
     """Answer every tool_use block. If `skip`, answer with an error instead of running."""
     results: list[dict[str, Any]] = []
     for block in reply.content:
@@ -109,7 +104,10 @@ def _run_tools(
         if skip:
             output, is_error = "Not run: turn limit reached.", True
         else:
+            started = time.perf_counter()
             output, is_error = run_tool(block["name"], block["input"])
+            duration_ms = round((time.perf_counter() - started) * 1000)
+            tracer.record_tool(turn, call, block["name"], duration_ms, is_error)
         results.append(
             {
                 "type": "tool_result",
@@ -119,7 +117,6 @@ def _run_tools(
             }
         )
     messages.append({"role": "user", "content": results})
-    return results
 
 
 def _text_of(reply: ModelReply) -> str:

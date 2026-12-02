@@ -40,7 +40,7 @@ is in the box above. That box is the harness.
 Every phase ends with a **How to verify** block. It uses the same three tools throughout:
 
 1. **The CLI:** `uv run python -m harness "<task>"` is the single entry point. Each phase adds behaviour and flags to it.
-2. **The trace:** `traces/*.json` records every turn, tool call and token count. Check the agent's behaviour there, not just its final answer.
+2. **The trace:** `traces/info/*.jsonl` records every turn, tool call and token count. Check the agent's behaviour there, not just its final answer.
 3. **Tests:** `uv run pytest` runs offline against a scripted fake model, and shows that earlier phases still work.
 
 Each block also has a "break it" step, where you cause a failure on purpose and see how the harness handles it. Flag names are indicative and may change when the code is written. The final names will be in each phase's `docs/phases/NN-name.md`.
@@ -146,7 +146,7 @@ Keeping the two apart matters later for context limits, budgets and approvals.
 | 1.1 One-shot call | Send one message, read `content`, `stop_reason`, `usage` | You see the raw response shape |
 | 1.2 The loop | Loop on `tool_use` with two toy tools | Multi-step task completes |
 | 1.3 Stop reasons and limits | Handle `max_tokens`, unknown stop reasons, a turn cap | Loop never hangs or silently truncates |
-| 1.4 Tracing | Append each model call (request summary, response, tool calls, tokens, latency) to `traces/*.json` | You can replay what the agent did |
+| 1.4 Tracing | Append each model call (request summary, response, tool calls, tokens, latency) to `traces/info/*.jsonl` | You can replay what the agent did |
 | 1.5 Session and REPL | A `Session` object owns `messages`; a REPL feeds it user turns; Ctrl-C interrupts the current turn and keeps the session; `/clear` and `/exit` | Follow-up questions use earlier context |
 | 1.6 Streaming | Stream text as it arrives and assemble tool-use blocks from stream events | Replies appear token by token; the loop behaves the same |
 
@@ -161,7 +161,7 @@ Keeping the two apart matters later for context limits, budgets and approvals.
 
 **How to verify**
 - **Run:** `uv run python -m harness "what is 17*23 and what time is it?"`
-- **Expect:** two tool calls (`calculator`, `clock`), then a final answer. `traces/*.json` has one record per turn with tokens and latency.
+- **Expect:** two tool calls (`calculator`, `clock`), then a final answer. `traces/info/*.jsonl` has one record per turn with tokens and latency.
 - **Offline check:** `uv run pytest tests/test_loop.py` passes with no network.
 - **Conversation:** run `uv run python -m harness`, ask "what is 17*23?", then "now multiply that by 2". The second answer must use the first. Reply text should stream.
 - **Interrupt:** press Ctrl-C during a tool call. The turn stops, the session survives, and the next message still has the earlier context.

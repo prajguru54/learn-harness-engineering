@@ -85,9 +85,10 @@ Reading order and check questions: [`phases/01-control-loop.md`](phases/01-contr
 - **Why:** a runaway loop burns money, and silent truncation looks like a finished answer. Leaving an unanswered `tool_use` in history would make the next turn fail with a 400.
 
 ### 1.4 Tracing — 🟢
-- **What:** `trace.py`, a `Tracer` writing `traces/<DD_Mon_YYYY_HH_MM_SS>.json`, plus a `NullTracer` for tests.
-- **How:** one JSON line per model call: turn and call number, request summary, stop reason, content, usage, latency and tool results.
-- **Why:** you can't improve what you can't replay. Records hold no credentials.
+- **What:** `trace.py` with a `Tracer` base class (also the no-op), `NullTracer`, `DebugTracer` and `InfoTracer`, chosen by `build_tracer()` from `HARNESS_TRACE_LEVEL=off|info|debug` (default `info`). Files: `traces/<level>/<DD_Mon_YYYY_HH_MM_SS>.jsonl`, Kolkata time, 24-hour. `model.py::ModelReply` now carries `request` (exact SDK kwargs) and `raw` (SDK final message, `model_dump`).
+- **How:** the loop calls `tracer.record_call(...)` right after each reply and `tracer.record_tool(...)` per tool run; each tracer shapes its own output. **debug**: one line per call with the full `request` and full `response`, nothing cut. **info**: debug with parts left out, same field names: a one-off `run_start` line (model, system, tool names), `request.messages_total` plus the last two messages, strings over `HARNESS_TRACE_MAX_CHARS` (500) cut with a marker, and a separate `tool_exec` line per tool (name, duration, is_error). Tool results are not a field of the call that triggered them: they appear in the next call's request messages, as in the protocol.
+- **Why:** a harness-made summary can mislead (an earlier `tool_results` field looked like part of the API response). Raw logs answer "what did the model see". Info keeps long runs readable and small. JSONL is append-only, so an interrupted run still leaves a valid file.
+- **Verified:** one real run at each level; 41 tests pass; invalid level falls back to info with a warning. Known gaps: debug logs SDK kwargs, not HTTP bytes; once context trimming exists (phase 3), "last two messages" is no longer a reliable delta; no unit tests yet for the env switch or truncation (not asked for).
 
 ### 1.5 Session and REPL — 🟢
 - **What:** `session.py::Session`, `repl.py`, `__main__.py`. Supports one-shot mode, REPL mode, `/clear`, `/exit` and Ctrl-C.
