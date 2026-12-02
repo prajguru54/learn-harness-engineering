@@ -14,8 +14,12 @@ from harness.repl import repl, run_one_turn
 from harness.session import Session
 # Importing a tool module is what registers its tools (decorators run at import).
 # Every new tool module must be imported here, or the model will never see it.
-from harness.tools.toy import registry
+from harness.tools import fs, shell, toy
+from harness.tools.registry import Registry
 from harness.trace import Tracer
+
+
+registry = Registry.merge(toy.registry, fs.registry, shell.registry)
 
 
 def main() -> None:

@@ -12,7 +12,7 @@ Tracks progress against [`PLAN.md`](PLAN.md). Built sub-phases explain **what** 
 |---|---|---|---|
 | 0 | Setup and connectivity | 🟢 | Probe passes: plain call, tool use, streaming, usage |
 | 1 | Control loop and conversation | 🟢 | 11 offline tests pass; verified against the real model. Awaiting your review and commit |
-| 2 | Tools | 🟡 | 2.1 built (19 offline tests pass, real model verified). 2.2 to 2.5 not started |
+| 2 | Tools | 🟢 | All 5 sub-phases built; 41 offline tests pass; real-model runs verified. Awaiting your review and commit |
 | 3 | Context management | 🟠 | |
 | 4 | Instructions and memory | 🟠 | |
 | 5 | Guardrails | 🟠 | |
@@ -85,7 +85,7 @@ Reading order and check questions: [`phases/01-control-loop.md`](phases/01-contr
 - **Why:** a runaway loop burns money, and silent truncation looks like a finished answer. Leaving an unanswered `tool_use` in history would make the next turn fail with a 400.
 
 ### 1.4 Tracing — 🟢
-- **What:** `trace.py`, a `Tracer` writing `traces/<timestamp>.jsonl`, plus a `NullTracer` for tests.
+- **What:** `trace.py`, a `Tracer` writing `traces/<DD_Mon_YYYY_HH_MM_SS>.json`, plus a `NullTracer` for tests.
 - **How:** one JSON line per model call: turn and call number, request summary, stop reason, content, usage, latency and tool results.
 - **Why:** you can't improve what you can't replay. Records hold no credentials.
 
@@ -103,17 +103,17 @@ Reading order and check questions: [`phases/01-control-loop.md`](phases/01-contr
 
 ---
 
-## Phase 2: Tools — 🟡
+## Phase 2: Tools — 🟢
 
 Notes and verify steps: [`phases/02-tools.md`](phases/02-tools.md).
 
 | Sub-phase | Goal | Status |
 |---|---|---|
 | 2.1 Registry and decorator | Declare a tool once; derive schema and dispatch | 🟢 |
-| 2.2 Read-only tools | `list_dir`, `read_file`, `grep` | 🟠 |
-| 2.3 Write tools | `write_file`, `edit_file` | 🟠 |
-| 2.4 Shell tool | `bash` with timeout and output cap | 🟠 |
-| 2.5 Errors as data | Validation errors become `tool_result` errors | 🟠 |
+| 2.2 Read-only tools | `list_dir`, `read_file`, `grep` | 🟢 |
+| 2.3 Write tools | `write_file`, `edit_file` | 🟢 |
+| 2.4 Shell tool | `bash` with timeout and output cap | 🟢 |
+| 2.5 Errors as data | Validation errors become `tool_result` errors | 🟢 |
 
 ### 2.1 Registry and decorator — 🟢
 - **What:** `tools/registry.py` (`Registry`, `@registry.tool`) and `tools/toy.py` (`calculator`, `clock` moved onto it). `toy_tools.py` was deleted.
@@ -121,6 +121,32 @@ Notes and verify steps: [`phases/02-tools.md`](phases/02-tools.md).
 - **Why:** one source of truth stops the schema and the code drifting apart. Returning errors as text (listing the real tool names for an unknown one) lets the model fix its own call. A missing docstring or duplicate name fails at import time, not mid-run.
 - **Known gaps:** only `str`/`int`/`float`/`bool` parameters; no type validation of model input (2.5).
 - **Verified:** 19 offline tests pass (11 old, 8 new); a real-model run called both tools in 2 model calls. Not run: the interactive REPL steps.
+
+### 2.2 Read-only tools — 🟢
+- **What:** `tools/fs.py`: `list_dir`, `read_file` (1-based `start_line`/`end_line`, numbered output) and `grep` (regex, `file:line: text`, capped at 100 matches). Also `resolve_path`, which every file tool uses.
+- **How:** each path is joined to the workspace root and resolved (symlinks too). If the result is not inside the root, it raises `PermissionError`, which the registry turns into an error result. `grep` skips hidden paths and binary files.
+- **Why:** the model cannot edit what it cannot see. Line numbers let it ask for a slice of a big file instead of the whole thing. The match cap keeps one bad pattern from flooding context. Error texts name the next step ("use list_dir").
+- **Design choice:** the workspace root comes from `HARNESS_WORKSPACE` (default `<repo>/workspace`), read per call, so tests use a temp dir.
+- **Known gap:** the path check is a minimal guard; real sandboxing is Phase 5. `read_file` has no size cap yet (Phase 3.2).
+
+### 2.3 Write tools — 🟢
+- **What:** `write_file` (create or overwrite) and `edit_file` (exact-match replace) in `tools/fs.py`.
+- **How:** both return a unified diff of what changed. `edit_file` counts occurrences of `old_string`: 0 or more than 1 raises a clear error and leaves the file untouched; exactly 1 is replaced.
+- **Why:** refusing an ambiguous match is what makes edits safe, and the error ("matches 2 places, add surrounding lines") is what lets the model fix itself. The diff is the "show the diff" outcome and gives the model a check on its own edit.
+- **Verified live:** "add a docstring to every function in workspace/utils.py" edited all three functions in 5 model calls; the model first used the wrong path `workspace/utils.py`, read the error and corrected it. Forced ambiguous edit: the tool returned "matches 2 places", the model retried with both lines and only the second changed.
+
+### 2.4 Shell tool — 🟢
+- **What:** `tools/shell.py::bash(command, timeout=30)`; output cap 10,000 chars; timeout max 120s.
+- **How:** `subprocess.run(shell=True, cwd=workspace)` with stdout and stderr captured. Returns `exit code: N` plus output. A timeout raises, so it becomes an error result. Over-long output is cut with a "truncated: N more characters" marker.
+- **Why:** running tests is how the agent checks its work (Phase 6). A non-zero exit is returned as normal data, not `is_error`, because a failing test run is information, not a broken tool call.
+- **Known gap (important):** `cwd=workspace` does **not** confine the command; it can `cd ..` or `rm` anything you can. This is a learning shortcut. Permissions, allow-lists and approval are Phase 5. Treat this tool as unsafe.
+- **Verified live:** asked to run `python -c 'print(6*7)'`; got exit code 0 and 42.
+
+### 2.5 Errors as data — 🟢
+- **What:** `_validate` in `tools/registry.py`, run before every dispatch, plus `Registry.merge` to combine per-module registries (used in `__main__.py`).
+- **How:** checks that input is an object, no required parameter is missing, no unknown parameter is present (message lists the allowed ones), and each value matches its schema type (`bool` is not accepted as `int`). Any problem returns `Invalid input for 'tool': ...` with `is_error=True`, without calling the function.
+- **Why:** a bare `TypeError` from `func(**input)` says little. A message naming the bad parameter and the allowed set lets the model correct itself. Wrong types used to slip through (`start_line="3"` would fail deep inside the tool).
+- **Verified:** offline tests for each validation rule and for tool exceptions; 41 tests pass in total (19 older, 22 new).
 
 ## Phase 3: Context management — 🟠
 

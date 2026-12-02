@@ -13,8 +13,9 @@ The decorator reads three things off the function, so nothing is written twice:
 - input_schema <- the type hints; Annotated[str, "text"] adds a per-parameter description
 
 `registry.schemas` goes to the API; `registry.run` is the ToolRunner the loop calls.
-A tool returns a string. If it raises, `run` turns the exception into an error
-result (is_error=True) the model can read and react to. It never crashes the loop.
+A tool returns a string. If the input is invalid or the tool raises, `run` turns
+that into an error result (is_error=True) the model can read and react to. It never
+crashes the loop.
 """
 
 import inspect
@@ -29,7 +30,25 @@ class Registry:
 
     def __init__(self) -> None:
         self._funcs: dict[str, Callable[..., str]] = {}
+        self._schema_by_name: dict[str, dict[str, Any]] = {}
         self.schemas: list[dict[str, Any]] = []
+
+    @classmethod
+    def merge(cls, *registries: "Registry") -> "Registry":
+        """Combine several registries (one per tool module) into the one the loop uses."""
+        merged = cls()
+        for reg in registries:
+            for schema in reg.schemas:
+                merged._add(schema, reg._funcs[schema["name"]])
+        return merged
+
+    def _add(self, schema: dict[str, Any], func: Callable[..., str]) -> None:
+        name = schema["name"]
+        if name in self._funcs:
+            raise ValueError(f"tool already registered: {name}")
+        self._funcs[name] = func
+        self._schema_by_name[name] = schema
+        self.schemas.append(schema)
 
     def tool(self, func: Callable[..., str]) -> Callable[..., str]:
         """Decorator: register `func` as a tool. Returns it unchanged, so it stays testable.
@@ -39,11 +58,7 @@ class Registry:
         contributes tools if something imports it (see __main__.py), and a bad tool
         (no docstring, duplicate name) fails at startup, not mid-conversation.
         """
-        schema = _build_schema(func)
-        if func.__name__ in self._funcs:
-            raise ValueError(f"tool already registered: {func.__name__}")
-        self._funcs[func.__name__] = func
-        self.schemas.append(schema)
+        self._add(_build_schema(func), func)
         return func
 
     def run(self, name: str, tool_input: dict[str, Any]) -> tuple[str, bool]:
@@ -52,10 +67,50 @@ class Registry:
         if func is None:
             known = ", ".join(self._funcs) or "(none)"
             return f"Unknown tool '{name}'. Available tools: {known}", True
+        problem = _validate(self._schema_by_name[name], tool_input)
+        if problem:
+            return f"Invalid input for '{name}': {problem}", True
         try:
             return str(func(**tool_input)), False
         except Exception as exc:  # errors are data: the model reads this and retries
             return f"{type(exc).__name__}: {exc}", True
+
+
+def _validate(schema: dict[str, Any], tool_input: Any) -> str | None:
+    """Check model-written input against the schema. Return a fix-it message, or None if fine.
+
+    The model, not a programmer, writes this input, so it can have wrong names, missing
+    fields or wrong types. Saying exactly what is wrong (and what is allowed) lets it
+    correct itself on the next call. A bare TypeError from `func(**input)` would not.
+    """
+    if not isinstance(tool_input, dict):
+        return "input must be a JSON object"
+    spec = schema["input_schema"]
+    props = spec["properties"]
+    missing = [name for name in spec["required"] if name not in tool_input]
+    if missing:
+        return f"missing required parameter(s): {', '.join(missing)}"
+    unknown = [name for name in tool_input if name not in props]
+    if unknown:
+        return f"unknown parameter(s): {', '.join(unknown)}. Allowed: {', '.join(props) or '(none)'}"
+    for name, value in tool_input.items():
+        wanted = props[name]["type"]
+        if not _matches_type(value, wanted):
+            return f"parameter '{name}' must be {wanted}, got {type(value).__name__}: {value!r}"
+    return None
+
+
+def _matches_type(value: Any, json_type: str) -> bool:
+    # bool is a subclass of int in Python, so exclude it explicitly for numbers.
+    if json_type == "string":
+        return isinstance(value, str)
+    if json_type == "boolean":
+        return isinstance(value, bool)
+    if isinstance(value, bool):
+        return False
+    if json_type == "integer":
+        return isinstance(value, int)
+    return isinstance(value, (int, float))
 
 
 def _build_schema(func: Callable[..., str]) -> dict[str, Any]:
